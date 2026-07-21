@@ -1,5 +1,7 @@
 # X-Insurance Complaints & Complaints Intelligence
 
+![Insurance cover image](images/insurance_img.jpeg)
+
 **Role:** Operations Data Analyst
 **Business context:** X-Insurance wants to identify the operational "bottlenecks" in its complaint-resolution process and improve customer satisfaction (`ClientSatisfaction`). This project builds a cleaned, joined analytics dataset from the raw complaints system and answers 10 strategic questions ("Golden Questions") about efficiency, root causes, broker/channel performance, backlog, geography, and customer segments — ending in a set of concrete, data-backed recommendations.
 

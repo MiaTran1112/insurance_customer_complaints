@@ -1,178 +1,94 @@
-# Insurance Claims & Complaints Intelligence
+# X-Insurance Complaints & Complaints Intelligence
 
-An end-to-end data analytics project that transforms raw insurance complaint data into actionable operational insights. This project builds a reusable ETL pipeline, constructs an analytical star schema, and investigates complaint processing efficiency, operational bottlenecks, and customer satisfaction drivers to help improve complaint resolution and customer loyalty.
+**Role:** Operations Data Analyst
+**Business context:** X-Insurance wants to identify the operational "bottlenecks" in its complaint-resolution process and improve customer satisfaction (`ClientSatisfaction`). This project builds a cleaned, joined analytics dataset from the raw complaints system and answers 10 strategic questions ("Golden Questions") about efficiency, root causes, broker/channel performance, backlog, geography, and customer segments — ending in a set of concrete, data-backed recommendations.
 
-> **Business Objective:** Help X-Insurance identify process bottlenecks, reduce complaint resolution time, and improve customer satisfaction through data-driven decision making.
+## Data model
 
----
+The source (`data/raw/insurance_complain.xlsx`) is a star schema with 12 sheets:
 
-## Project Overview
+- **Fact tables:** `Complains Data` (one row per complaint) and `Status History Data` (one row per status change a complaint goes through — New → Assigned → In Progress → Outstanding → Closed).
+- **Dimension tables:** `Brokers`, `Products`, `Regions`, `State Regions`, `Customers`, `Priorities`, `Statuses`, `Categories`, `Sources`, `Types`.
 
-Insurance companies handle thousands of customer complaints across multiple products, channels, brokers, and regions. While operational data is often available, identifying why complaints remain unresolved, which issues generate the most dissatisfied customers, and where operational inefficiencies occur is significantly more challenging.
+Key derived fields:
+- `ProcessingTimeDays` = `CompletionDate - ComplainDate` (only defined for closed complaints)
+- `is_open` — flags complaints with no `CompletionDate` yet (kept explicit rather than imputed)
+- `ClientSatisfaction` — the primary target variable: `SAT` (satisfied), `NSA` (not satisfied), `N/A` (not yet rated)
 
-This project simulates the role of an **Operations Data Analyst** at a fictional insurance company, **X-Insurance**. Starting from a normalized operational database stored in Excel, I designed an end-to-end analytics workflow that:
-
-- Validates and cleans raw operational data
-- Builds an analysis-ready star schema through a reusable ETL pipeline
-- Engineers business-focused metrics such as processing time and complaint status duration
-- Analyzes complaint operations through executive business questions
-- Produces insights and recommendations to improve operational performance and customer satisfaction
-
----
-
-## Business Objectives
-
-The project aims to answer questions such as:
-
-- How long does it take to resolve customer complaints?
-- Which complaint categories generate the highest customer dissatisfaction?
-- Which brokers and distribution channels resolve complaints most effectively?
-- Where do complaints spend the most time during the resolution process?
-- Which customer segments are more likely to submit urgent complaints?
-- Which products generate the highest complaint volume?
-
-These analyses support operational improvement initiatives focused on reducing processing time and increasing customer satisfaction.
-
----
-
-## Dataset
-
-The raw dataset consists of **12 normalized tables** representing operational insurance complaint data.
-
-### Fact Tables
-
-- Complains Data
-- Status History Data
-
-### Dimension Tables
-
-- Customers
-- Brokers
-- Products
-- Categories
-- Priorities
-- Statuses
-- Sources
-- Types
-- Regions
-- State Regions
-
-The ETL process joins these tables into an analytical model optimized for reporting and analysis.
-
----
-
-## Project Architecture
+## Repository structure
 
 ```
-insurance_customer_complaints/
-│
+.
 ├── data/
-│   ├── raw/
+│   ├── raw/                     # original source file, untouched
 │   │   └── insurance_complain.xlsx
-│   │
-│   └── processed/
-│       ├── complaints_fact_wide.parquet
-│       ├── complaints_fact_wide.csv
-│       ├── status_history_long.parquet
-│       └── status_history_long.csv
-│
+│   └── processed/               # ETL output (generated, not hand-edited)
+│       ├── complaints_fact_wide.csv / .parquet
+│       └── status_history_long.csv / .parquet
 ├── notebook/
-│   ├── data_cleaning.ipynb
-│   └── golden_questions.ipynb
-│
+│   ├── data_cleaning.ipynb      # QC checks, null handling, referential integrity
+│   └── golden_questions.ipynb   # all 10 Golden Questions, charts, findings
 ├── src/
-│   └── etl.py
-│
-├── README.md
+│   └── etl.py                   # loads raw data, builds the star-schema join, writes processed datasets
+├── recommendations.md           # final recommendations, tied back to specific findings
 ├── requirements.txt
-└── LICENSE
+├── .gitignore
+├── LICENSE
+└── README.md
 ```
 
----
+## Setup
 
-## ETL Pipeline
+```bash
+python3 -m venv .venv
+source .venv/bin/activate        # .venv\Scripts\activate on Windows
+pip install -r requirements.txt
+python -m ipykernel install --user --name=.venv --display-name="Python (.venv)"
+```
+In your notebook editor, select the `.venv` kernel before running any notebook.
 
-The reusable ETL pipeline (`src/etl.py`) performs the following transformations:
+## Running the pipeline
 
-- Loads all source tables from the Excel workbook
-- Validates primary key uniqueness
-- Checks referential integrity across dimensions
-- Standardizes category descriptions
-- Builds a denormalized complaint fact table
-- Creates complaint status history for process analysis
-- Engineers business metrics including:
-  - ProcessingTimeDays
-  - Complaint duration by status
-  - Customer age
-  - Open complaint indicator
-  - Duration anomaly flag
+```bash
+python src/etl.py
+```
+This reads all 12 sheets from `data/raw/insurance_complain.xlsx`, validates every join (row counts are asserted to stay constant — no silent fan-out from duplicate dimension keys), computes `ProcessingTimeDays` / `is_open` / status-transition durations, and writes both `.csv` and `.parquet` versions of two analysis-ready tables to `data/processed/`.
 
-The pipeline exports analysis-ready datasets in both **CSV** and **Parquet** formats.
+Then open the notebooks in order:
+1. **`notebook/data_cleaning.ipynb`** — documents the cleaning decisions (null handling, referential integrity checks, category-name standardization) and the actual bugs those checks caught.
+2. **`notebook/golden_questions.ipynb`** — answers all 10 Golden Questions with tables and charts, each ending in a "Findings" note that states what the data actually shows (including a couple of honest null/limited-data results, not just favorable findings).
 
----
+## The 10 Golden Questions (summary)
 
-## Data Quality & Cleaning
+| # | Question | Headline finding |
+|---|---|---|
+| 1 | Efficiency: processing time by Type/Priority | "Urgent" complaints often take *longer* than Non Urgent for Court Order, Written, and Email types |
+| 2 | Root cause: highest-NSA category | `DISCLAIMER OF DISMISSAL` = 72.3% NSA, ~7x the 10.7% baseline |
+| 3 | Broker/channel performance | Network-level (Bancassurance/Brokers/Direct) differences are negligible; channel-level `MKG` stands out at 14.6% NSA |
+| 4 | Backlog >30 days | 22 of 50 open complaints have been stuck in IN PROGRESS/OUTSTANDING since ~2020 |
+| 5 | Regional heatmap (per 1000 customers) | Kansas, Georgia, Missouri run 15-30% above baseline; effect disappears at the broader region level |
+| 6 | Reimbursement vs. satisfaction | Cannot be reliably answered — `ExpectedReimbursement` is populated for only 13 of 13,846 complaints |
+| 7 | Source channel efficiency | Call Center is fastest (8.8 days) but has the worst satisfaction (31.4% NSA) — speed ≠ quality |
+| 8 | Journey bottlenecks | `ASSIGNED TO` is the biggest average bottleneck (8.4 days); `OUTSTANDING` is bimodal — fast for most, permanently stuck for a few |
+| 9 | Product sentiment | `Capital Accumulation` drives 37% of all complaint volume; NSA rate is flat across products |
+| 10 | Customer segment / Urgent complaints | No meaningful demographic skew — age, gender, marital status don't predict urgency |
 
-Rather than treating all missing values equally, the ETL preserves business meaning throughout the transformation process.
+Full analysis, methodology notes, and charts for each question are in `notebook/golden_questions.ipynb`.
 
-Key cleaning decisions include:
+## Recommendations
 
-- Keeping missing `CompletionDate` values to represent open complaints
-- Creating an explicit `is_open` flag instead of imputing dates
-- Treating missing `ClientSatisfaction` as **Not Yet Rated (N/A)**
-- Standardizing category descriptions by removing whitespace inconsistencies
-- Validating primary keys before joins
-- Preventing row duplication through join assertions
-- Flagging inconsistent status history dates instead of silently removing records
+Four concrete, quantified recommendations are in **[`recommendations.md`](./recommendations.md)**, each tied back to specific findings above:
 
----
+1. Investigate and fix the "Dismissal" complaint categories (Q2)
+2. Audit Call Center for resolution quality, not just speed (Q7)
+3. Close the data-integrity gap in the 22 orphaned backlog complaints (Q4, Q8)
+4. Fix the "Urgent" priority flag so it actually predicts faster handling (Q1, Q10)
 
-## Business Analysis
+Combined, Recommendations 1 and 2 alone are estimated to reduce total dissatisfied (NSA) complaints by roughly 17%, moving overall satisfaction from 89.3% to approximately 91.1% on current volume.
 
-The analysis investigates operational performance through ten business questions covering:
+## Deliverables status
 
-- Complaint processing efficiency
-- Customer dissatisfaction drivers
-- Broker performance
-- Complaint backlog
-- Geographic complaint distribution
-- Reimbursement analysis
-- Complaint source efficiency
-- Complaint journey bottlenecks
-- Product complaint hotspots
-- Customer segmentation
-
-Each analysis combines statistical summaries, visualizations, and business interpretation to produce actionable recommendations.
-
----
-
-## Preliminary Findings
-
-Current analyses indicate several operational patterns:
-
-- Complaint processing times are highly right-skewed, with a small number of long-running cases driving average resolution time upward.
-- Certain complaint types consistently require substantially longer processing times than others.
-- Urgent complaints are not consistently resolved faster, suggesting possible routing or workflow issues.
-- Dismissal-related complaint categories exhibit significantly higher customer dissatisfaction rates than the overall baseline.
-- High-volume complaint categories contribute disproportionately to total dissatisfied customers despite having lower dissatisfaction rates.
-
----
-
-## Technologies
-
-- Python
-- Pandas
-- NumPy
-- Matplotlib
-- Seaborn
-- Jupyter Notebook
-
----
-
-## Future Improvements
-
-- Build an executive Power BI dashboard
-- Develop an operational drill-down dashboard
-- Perform predictive modeling for complaint resolution time
-- Forecast complaint volumes
-- Detect complaint risk using machine learning
+- [x] Data transformation (cleaning, null handling, category standardization) — `notebook/data_cleaning.ipynb`
+- [x] All 10 Golden Questions answered with visualizations — `notebook/golden_questions.ipynb`
+- [x] Recommendations (≥3 actions) — `recommendations.md`
+- [ ] Dashboard (Executive Summary + Operations Drill-down) — in progress
